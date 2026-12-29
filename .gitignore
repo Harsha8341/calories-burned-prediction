@@ -1,0 +1,17 @@
+# Large raw pickle (use export_model.py -> public/model.json for the web app)
+model.pkl
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Vercel / Node
+.vercel/
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

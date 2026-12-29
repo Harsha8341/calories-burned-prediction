@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calories Burned Prediction System</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="badge">Random Forest ML &middot; Runs in Browser</div>
+      <h1>Calories Burned Prediction System</h1>
+      <p class="subtitle">
+        Estimate calories burned, BMI health status, workout intensity, and a recommended weekly plan from your body metrics and exercise duration.
+      </p>
+    </header>
+
+    <main class="grid">
+      <section class="card form-card" aria-labelledby="inputs-heading">
+        <h2 id="inputs-heading">Your Details</h2>
+        <form id="predict-form" novalidate>
+          <div class="field">
+            <span class="label">Gender</span>
+            <div class="segmented" role="radiogroup" aria-label="Gender">
+              <input type="radio" id="gender-male" name="gender" value="Male" checked />
+              <label for="gender-male">Male</label>
+              <input type="radio" id="gender-female" name="gender" value="Female" />
+              <label for="gender-female">Female</label>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label class="label" for="age">Age (years)</label>
+              <input id="age" name="age" type="number" min="10" max="100" step="1" placeholder="e.g. 25" required />
+              <span class="hint">10–100 years</span>
+            </div>
+            <div class="field">
+              <label class="label" for="height">Height (cm)</label>
+              <input id="height" name="height" type="number" min="100" max="220" step="0.1" placeholder="e.g. 175" required />
+              <span class="hint">100–220 cm</span>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label class="label" for="weight">Weight (kg)</label>
+              <input id="weight" name="weight" type="number" min="30" max="200" step="0.1" placeholder="e.g. 70" required />
+              <span class="hint">30–200 kg</span>
+            </div>
+            <div class="field">
+              <label class="label" for="duration">Exercise Time (min)</label>
+              <input id="duration" name="duration" type="number" min="1" max="300" step="1" placeholder="e.g. 30" required />
+              <span class="hint">1–300 minutes</span>
+            </div>
+          </div>
+
+          <div class="chips" aria-label="Quick duration presets">
+            <button type="button" class="chip" data-duration="10">10 min</button>
+            <button type="button" class="chip" data-duration="20">20 min</button>
+            <button type="button" class="chip" data-duration="30">30 min</button>
+            <button type="button" class="chip" data-duration="45">45 min</button>
+            <button type="button" class="chip" data-duration="60">60 min</button>
+          </div>
+
+          <div id="error-box" class="error-box" role="alert" hidden></div>
+
+          <div class="actions">
+            <button id="submit-btn" type="submit" class="btn-primary" disabled>
+              Loading model…
+            </button>
+            <button id="reset-btn" type="button" class="btn-secondary">Reset</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card result-card" aria-live="polite">
+        <div id="empty-state" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">🔥</div>
+          <h3>Ready to predict</h3>
+          <p>Enter your age, height, weight, and workout duration, then click <strong>Predict</strong> to see your personalized estimate.</p>
+        </div>
+
+        <div id="result-content" hidden>
+          <div class="hero-metric">
+            <div>
+              <span class="metric-label">Estimated Calories Burned</span>
+              <div class="metric-value">
+                <span id="res-calories">0</span>
+                <span class="metric-unit">kcal</span>
+              </div>
+            </div>
+            <div class="duration-pill" id="res-duration">30 min</div>
+          </div>
+
+          <div class="result-section">
+            <div class="section-head">
+              <h3>Health Status (BMI)</h3>
+              <span id="res-bmi-badge" class="status-badge">Normal</span>
+            </div>
+            <p class="bmi-number">BMI: <strong id="res-bmi">22.9</strong></p>
+            <div class="bmi-track" aria-hidden="true">
+              <div class="seg seg-under"></div>
+              <div class="seg seg-normal"></div>
+              <div class="seg seg-over"></div>
+              <div class="seg seg-high"></div>
+              <div id="bmi-marker" class="bmi-marker"></div>
+            </div>
+            <div class="bmi-labels">
+              <span>Under (&lt;18.5)</span>
+              <span>Normal</span>
+              <span>Over</span>
+              <span>High (30+)</span>
+            </div>
+          </div>
+
+          <div class="mini-grid">
+            <div class="mini-card">
+              <span class="mini-label">Exercise Intensity</span>
+              <strong id="res-intensity" class="mini-value">Moderate intensity</strong>
+              <span id="res-rate" class="mini-sub">6.1 kcal/min</span>
+            </div>
+            <div class="mini-card">
+              <span class="mini-label">Recommended Plan</span>
+              <strong id="res-plan" class="mini-value">Exercise 4–5 days/week</strong>
+              <span class="mini-sub">Based on BMI status</span>
+            </div>
+          </div>
+
+          <div class="advice-box">
+            <strong>Advice</strong>
+            <p id="res-advice"></p>
+          </div>
+          <p id="duration-note" class="duration-note" hidden>
+            Note: The training dataset covers workouts up to 30 minutes, so predictions for longer durations tend to plateau.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <section class="card insights-card" aria-labelledby="insights-heading">
+      <div class="insights-head">
+        <div>
+          <h2 id="insights-heading">Model Insights</h2>
+          <p class="muted">Trained with scikit-learn RandomForestRegressor and exported to lightweight JSON for instant browser inference.</p>
+        </div>
+        <div class="stat-row" id="model-stats">
+          <div class="stat"><span id="stat-r2">—</span><small>R² Score</small></div>
+          <div class="stat"><span id="stat-mae">—</span><small>MAE (kcal)</small></div>
+          <div class="stat"><span id="stat-trees">—</span><small>Trees</small></div>
+        </div>
+      </div>
+      <div id="importance-bars" class="importance-bars"></div>
+    </section>
+
+    <footer class="footer">
+      <p>Calories Burned Prediction System &middot; Powered by Random Forest Regression</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
