@@ -16,62 +16,70 @@ function predictForest(forest, features) {
   return sum / forest.trees.length;
 }
 
+function predictCalories(forest, features) {
+  const [gender, age, height, weight, minutes] = features;
+  if (minutes <= 30) {
+    return Math.max(1, predictForest(forest, features));
+  }
+  // Training data covers 1–30 min workouts, so scale linearly from the 30-min burn rate.
+  const base30 = predictForest(forest, [gender, age, height, weight, 30]);
+  return Math.max(1, (base30 / 30) * minutes);
+}
+
 function computeInsights(features) {
   const [, , heightVal, weightVal, minutes] = features;
-  const rawCalories = predictForest(model, features);
-  const calories = Math.max(50, Math.min(rawCalories, 1000));
+  const calories = predictCalories(model, features);
 
   const heightM = heightVal / 100;
   const bmi = weightVal / (heightM * heightM);
+  const minHealthyKg = 18.5 * heightM * heightM;
+  const maxHealthyKg = 24.9 * heightM * heightM;
 
   let status;
   let statusClass;
+  let plan;
   let advice;
+
   if (bmi < 18.5) {
     status = "Underweight";
     statusClass = "status-underweight";
-    advice = "You should eat more and avoid heavy workouts.";
+    plan = "3–4 days / week";
+    advice = "Focus on balanced, calorie-rich meals with light strength training rather than intense cardio.";
   } else if (bmi < 25) {
     status = "Normal";
     statusClass = "status-normal";
-    advice = "You are healthy. Maintain your routine.";
+    plan = "4–5 days / week";
+    advice = "You are in a healthy weight range. Keep up a consistent mix of cardio and strength workouts.";
   } else if (bmi < 30) {
     status = "Overweight";
     statusClass = "status-overweight";
-    advice = "You should increase your exercise.";
+    plan = "5–6 days / week";
+    advice = "Pair regular moderate cardio with a balanced diet and steady daily movement like brisk walking.";
   } else {
-    status = "High Weight";
+    status = "Obese";
     statusClass = "status-high";
-    advice = "You should exercise regularly and follow a healthy diet.";
+    plan = "Daily light activity";
+    advice = "Start with low-impact exercise such as walking or cycling and follow a sustainable nutrition plan.";
   }
 
   const calPerMin = calories / minutes;
   let intensity;
-  if (calPerMin < 3) {
+  if (calPerMin < 4) {
     intensity = "Low";
-  } else if (calPerMin < 8) {
+  } else if (calPerMin < 7.5) {
     intensity = "Moderate";
   } else {
     intensity = "High";
   }
 
-  let plan;
-  if (status === "Normal") {
-    plan = "Exercise 4–5 days per week";
-  } else if (status === "Overweight") {
-    plan = "Exercise 5–6 days per week";
-  } else {
-    plan = "Daily exercise is recommended";
-  }
-
   return {
-    rawCalories: Number(rawCalories.toFixed(2)),
-    calories: Number(calories.toFixed(2)),
+    calories: Math.round(calories),
     minutes,
+    calPerMin: Number(calPerMin.toFixed(1)),
     bmi: Number(bmi.toFixed(1)),
+    healthyRange: `${minHealthyKg.toFixed(1)}–${maxHealthyKg.toFixed(1)} kg`,
     status,
     statusClass,
-    calPerMin: Number(calPerMin.toFixed(1)),
     intensity,
     plan,
     advice,
@@ -79,7 +87,6 @@ function computeInsights(features) {
 }
 
 function bmiMarkerPercent(bmi) {
-  // Visual track ranges: <18.5 (0–15%), 18.5–25 (15–47.5%), 25–30 (47.5–72.5%), 30–40 (72.5–100%)
   const clamped = Math.max(12, Math.min(bmi, 40));
   if (clamped < 18.5) {
     return ((clamped - 12) / (18.5 - 12)) * 15;
@@ -91,29 +98,6 @@ function bmiMarkerPercent(bmi) {
     return 47.5 + ((clamped - 25) / (30 - 25)) * 25;
   }
   return 72.5 + ((clamped - 30) / (40 - 30)) * 27.5;
-}
-
-function renderModelInsights() {
-  if (!model) return;
-  document.getElementById("stat-r2").textContent = model.metrics.r2.toFixed(4);
-  document.getElementById("stat-mae").textContent = model.metrics.mae.toFixed(2);
-  document.getElementById("stat-trees").textContent = model.metrics.n_estimators;
-
-  const container = document.getElementById("importance-bars");
-  container.innerHTML = "";
-  const entries = Object.entries(model.feature_importances).sort((a, b) => b[1] - a[1]);
-
-  for (const [name, value] of entries) {
-    const pct = (value * 100).toFixed(1);
-    const row = document.createElement("div");
-    row.className = "bar-row";
-    row.innerHTML = `
-      <span class="bar-name">${name}</span>
-      <div class="bar-track"><div class="bar-fill" style="width: ${Math.max(1.5, value * 100)}%"></div></div>
-      <span class="bar-pct">${pct}%</span>
-    `;
-    container.appendChild(row);
-  }
 }
 
 function showError(message) {
@@ -138,11 +122,10 @@ async function init() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     model = await res.json();
     submitBtn.disabled = false;
-    submitBtn.textContent = "Predict Calories Burned";
-    renderModelInsights();
+    submitBtn.textContent = "Calculate Calories";
   } catch (err) {
-    submitBtn.textContent = "Model unavailable";
-    showError("Could not load prediction model. Please refresh the page.");
+    submitBtn.textContent = "Unavailable";
+    showError("Could not load calculator data. Please refresh the page.");
     console.error("Failed to load model.json:", err);
   }
 
@@ -158,7 +141,7 @@ async function init() {
     clearError();
 
     if (!model) {
-      showError("Model is still loading. Please try again in a moment.");
+      showError("Still loading. Please try again in a moment.");
       return;
     }
 
@@ -170,19 +153,19 @@ async function init() {
     const minutes = Number.parseInt(document.getElementById("duration").value, 10);
 
     if (!Number.isFinite(ageVal) || ageVal < 10 || ageVal > 100) {
-      showError("Age must be 10–100");
+      showError("Please enter an age between 10 and 100.");
       return;
     }
     if (!Number.isFinite(heightVal) || heightVal < 100 || heightVal > 220) {
-      showError("Height must be 100–220 cm");
+      showError("Please enter a height between 100 and 220 cm.");
       return;
     }
     if (!Number.isFinite(weightVal) || weightVal < 30 || weightVal > 200) {
-      showError("Weight must be 30–200 kg");
+      showError("Please enter a weight between 30 and 200 kg.");
       return;
     }
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > 300) {
-      showError("Exercise time must be 1–300 minutes");
+      showError("Please enter a workout time between 1 and 300 minutes.");
       return;
     }
 
@@ -191,20 +174,20 @@ async function init() {
     document.getElementById("empty-state").hidden = true;
     document.getElementById("result-content").hidden = false;
 
-    document.getElementById("res-calories").textContent = result.calories.toFixed(2);
+    document.getElementById("res-calories").textContent = result.calories;
+    document.getElementById("res-rate").textContent = `${result.calPerMin} kcal/min`;
     document.getElementById("res-duration").textContent = `${result.minutes} min`;
     document.getElementById("res-bmi").textContent = result.bmi.toFixed(1);
+    document.getElementById("res-healthy-range").textContent = `(Healthy range: ${result.healthyRange})`;
 
     const badge = document.getElementById("res-bmi-badge");
     badge.textContent = result.status;
     badge.className = `status-badge ${result.statusClass}`;
 
     document.getElementById("bmi-marker").style.left = `${bmiMarkerPercent(result.bmi)}%`;
-    document.getElementById("res-intensity").textContent = `${result.intensity} intensity workout`;
-    document.getElementById("res-rate").textContent = `${result.calPerMin} kcal/min`;
+    document.getElementById("res-intensity").textContent = result.intensity;
     document.getElementById("res-plan").textContent = result.plan;
     document.getElementById("res-advice").textContent = result.advice;
-    document.getElementById("duration-note").hidden = result.minutes <= 30;
   });
 
   resetBtn.addEventListener("click", () => {
