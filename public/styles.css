@@ -582,6 +582,15 @@ button {
   font-size: 0.84rem;
 }
 
+.footer p {
+  margin: 4px 0;
+}
+
+.footer-credit {
+  color: var(--text);
+  font-weight: 600;
+}
+
 @media (max-width: 780px) {
   .grid {
     grid-template-columns: 1fr;
